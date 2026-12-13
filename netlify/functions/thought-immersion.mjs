@@ -7,13 +7,14 @@ export default async function handler(request){
  if(request.method!=="POST")return reply({error:"Method not allowed."},405);
  const access=process.env.THOUGHT_IMMERSION_ACCESS_CODE;
  if(!access || access.length<16)return reply({error:"Private access is not configured yet."},503);
- const supplied=request.headers.get("x-immersion-access")||"";
+ const supplied=(request.headers.get("x-immersion-access")||"").trim();
  const digest=value=>createHash("sha256").update(value,"utf8").digest();
- if(supplied.length>512||!timingSafeEqual(digest(access),digest(supplied)))return reply({error:"Enter your private access code."},401);
+ if(supplied.length>512||!timingSafeEqual(digest(access.trim()),digest(supplied)))return reply({error:"Access code does not match the Netlify setting."},401);
  const origin=request.headers.get("origin");
  if(origin&&origin!==new URL(request.url).origin)return reply({error:"Origin not allowed."},403);
  if(!(request.headers.get("content-type")||"").includes("application/json"))return reply({error:"JSON required."},415);
  let body;try{const raw=await request.text();if(raw.length>24000)return reply({error:"Session is too long."},413);body=JSON.parse(raw);}catch{return reply({error:"Invalid request."},400);}
+ if(body?.check===true)return process.env.OPENAI_API_KEY?reply({ready:true}):reply({error:"OpenAI key is missing in production."},503);
  const experience=typeof body.experience==="string"?body.experience.trim():"";
  const turns=body.turns;
  if(!experience||experience.length>120||!Array.isArray(turns)||turns.length<1||turns.length>10||turns.some(t=>!t||typeof t.user!=="string"||!t.user.trim()||t.user.length>1200||typeof t.mirror!=="string"||t.mirror.length>600||typeof t.invitation!=="string"||t.invitation.length>200))return reply({error:"Invalid session."},400);
